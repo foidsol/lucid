@@ -3,7 +3,7 @@ let view='home',T=0,C=[],img='',busy='',MIN=.1,START=.008,FEE=0,FUNDS=true;
 function fit(c){const d=Math.min(2,devicePixelRatio||1),W=c.clientWidth,H=c.clientHeight;if(c.width!=Math.round(W*d)||c.height!=Math.round(H*d)){c.width=Math.round(W*d);c.height=Math.round(H*d)}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,W,H);return[x,W,H]}
 const make=(F,e)=>{try{return F(e)}catch(x){console.warn(x);return null}},small=()=>innerWidth<=900;let S=null,mImg='';
 /* words first, then the heavy part, so the page is never blank */
-requestAnimationFrame(()=>setTimeout(()=>{S=make(Orb,$('gl'));},30));
+requestAnimationFrame(()=>setTimeout(()=>{S=make(Orb,$('gl'));if(!S)document.body.classList.add('flat');},30));
 /*SCENE*/
 
 /* ---- rules, written as sentences. The same list is used on the front page and in the launch form */
@@ -82,7 +82,7 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');i
 /*FEED*/
 const vis={steps:false,ch:false,coins:false};function seen(i){return vis[i]}const IO=new IntersectionObserver(L=>L.forEach(e=>vis[e.target.id]=e.isIntersecting),{rootMargin:'60px'});for(const i in vis)IO.observe($(i));
 /* if a device can't keep up, the picture gets a little softer instead of slower */
-let pv=0,slow=0;const pace=(raw,I)=>{if(raw<250&&raw>21){if(++slow>14&&I.q>.45){I.q*=.86;slow=0}}else slow=Math.max(0,slow-.3)};
+let pv=0,slow=0;const pace=(raw,I)=>{/* a steady 30 a second is some browsers' own limit, not a struggling computer */if(raw<250&&raw>42){if(++slow>40&&I.q>.72){I.q*=.88;slow=0}}else slow=Math.max(0,slow-1)};
 /* the menu shows where you are */
 let dk='';const spot=()=>{let n='';for(const i of['steps','try','coins','faq'])if($(i).getBoundingClientRect().top<innerHeight*.5)n=i;if(n!=dk){dk=n;document.querySelectorAll('#dk a').forEach(a=>a.classList.toggle('on',a.hash=='#'+n))}};
 function frame(n){const raw=n-pv,dt=Math.min(.04,raw/1e3);pv=n;LN?.raf(n);if(!document.hidden){if(!calm)T+=dt;const k=1-Math.exp(-dt*2.6);for(const i of[0,1])par[i]+=(pt[i]-par[i])*k;
