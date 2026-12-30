@@ -12,8 +12,10 @@ function step(dt){const H=innerHeight,on=calm?1:sm(clamp(t0/2.6,0,1)),q=box?.id;
  const v=calm?0:clamp((scrollY-was)/H/Math.max(dt,.008),-1.6,1.6);was=scrollY;if(!held){spin=clamp(spin+v*dt*1.0,-1.4,1.4);turn+=spin*dt;spin*=Math.exp(-dt*1.2)}if(!calm)turn+=dt*.13;kick*=Math.exp(-dt*1.3);
  const e=1-Math.exp(-dt*2.4),to=q=='g2'?[-.30-dl*.12,.42,-dl*.62]:q=='mc'?[-.18,.12,0]:[-.52,.40,.1];for(let i=0;i<3;i++)pose[i]+=(to[i]-pose[i])*e;
  const far=clamp((Math.abs(O[1]-H/2)-O[2]-H/2)/(H*.2)+.2,0,1);
- SV={x:O[0],y:O[1],r:O[2],tilt:[pose[0]-par[1]*.20+Math.sin(T*.31)*.05+(1-on)*.5,pose[1]+par[0]*.26+Math.cos(T*.27)*.05],turn:turn+(1-on)*1.4,roll:pose[2]+T*.035,key:[-.30+par[0]*.75,.72+par[1]*.35,.62],lit:lerp(.12,1.22,on)*(1+Math.min(1,kick)*.22),fade:(1-far)*Math.min(1,t0*1.6+(calm?1:0))*O[3],head:T*1.15+turn*.4,glow:on*(.85+Math.min(1,kick)*.8)}}
-let pose=[-.52,.40,.1];
+ /* which part of the story the sparks are telling */
+ const tm=q=='g2'?dl:q=='g3'?3:0,ts=q=='g2'||q=='g3'?1:.7;story+=Math.abs(tm-story)>1.6?tm-story:(tm-story)*(1-Math.exp(-dt*5));spk+=(ts-spk)*e;const rush=Math.max(0,1-Math.abs(story-1.1));
+ SV={T,gap:q=='g2'?1:0,m:story,sp:spk*on,x:O[0],y:O[1],r:O[2],tilt:[pose[0]-par[1]*.20+Math.sin(T*.31)*.05+(1-on)*.5,pose[1]+par[0]*.26+Math.cos(T*.27)*.05],turn:turn+(1-on)*1.4,roll:pose[2]+T*.035,key:[-.30+par[0]*.75,.72+par[1]*.35,.62],lit:lerp(.12,1.22,on)*(1+Math.min(1,kick)*.22),fade:(1-far)*Math.min(1,t0*1.6+(calm?1:0))*O[3],head:T*1.15+turn*.4,glow:on*(.85+rush*.75+Math.min(1,kick)*.8)}}
+let story=0,spk=.7,pose=[-.52,.40,.1];
 /* how it works: four steps on the rim of the glass, turned by scrolling */
 let dl=0;function dial(dt){const s=$('steps'),q=s.getBoundingClientRect(),n=4,p=clamp(-q.top/Math.max(1,q.height-innerHeight),0,1)*(n-1);dl+=(p-dl)*(calm?1:1-Math.exp(-dt*10));const i=Math.round(dl);if(i!=stp){stp=i;kick=1}
  const b=$('g2').getBoundingClientRect(),h=$('dl').getBoundingClientRect(),cx=b.left+b.width/2-h.left,cy=b.top+b.height/2-h.top,Rr=b.width/2,L=$('dl').children;for(let k=0;k<n;k++){const e=L[k],d=k-dl;e.classList.toggle('on',k==i);if(small()){e.style.transform='';continue}const a=d*.6,x=cx+Math.cos(a)*(Rr*1.2+30),y=cy+Math.sin(a)*(Rr*1.2+30);e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;e.style.opacity=clamp(1.5-Math.abs(d)*1.9,0,1).toFixed(3)}}
