@@ -8,21 +8,34 @@ const json = (d, status = 200, h = {}) => new Response(JSON.stringify(d), { stat
 const sigOf = (raw) => b58e(b64d(raw).slice(1, 65));
 const text = (x, n) => String(x ?? "").replace(/[\p{Cc}\p{Cf}]/gu, " ").trim().slice(0, n), link = (x) => { try { const u = new URL(x); return u.protocol === "https:" && String(u).length < 200 ? String(u) : ""; } catch { return ""; } };
 
+// Cloudflare keeps a copy of answers that are the same for everybody, so a crowd of visitors doesn't all land on one object.
+// "secs" is how long a copy may be used. Without it, the answer's own cache rule decides: pictures and coin details never change.
+async function shared(u, ctx, secs, ask) {
+  const box = globalThis.caches?.default, key = u.origin + u.pathname, out = (r) => { if (!secs) return r; const h = new Headers(r.headers); h.set("cache-control", "no-store"); return new Response(r.body, { status: r.status, headers: h }); };
+  if (!box) return ask(); const hit = u.searchParams.has("new") ? null : await box.match(key).catch(() => null); if (hit) return out(hit);
+  const r = await ask(); if (r.status !== 200) return r;
+  const h = new Headers(r.headers); if (secs) h.set("cache-control", `public, max-age=${secs}`);
+  const [a, b] = r.body.tee(); ctx?.waitUntil?.(box.put(key, new Response(b, { headers: h })).catch(() => {})); return out(new Response(a, { headers: h }));
+}
+// One home connection can have millions of IPv6 addresses, so those count as one visitor by their first half.
+const ipOf = (req) => { const ip = req.headers.get("cf-connecting-ip") || "local"; if (!ip.includes(":")) return ip; const [a, b] = ip.split("::"), l = a ? a.split(":") : [], r = b ? b.split(":") : []; return [...l, ...(ip.includes("::") ? Array(Math.max(0, 8 - l.length - r.length)).fill("0") : []), ...r].slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":"); };
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const u = new URL(req.url);
     if (!/^\/(api|m|i)\//.test(u.pathname)) return env.ASSETS.fetch(req);
     if (req.method === "POST" && req.headers.get("origin") !== u.origin) return json({ error: "Wrong site." }, 403);
     const c = /^\/api\/chain\/([1-9A-HJ-NP-Za-km-z]{4,44})(?:\/\w+)?$/.exec(u.pathname);
-    if (c) { if (c[1] !== "lucid" && !isKey(c[1])) return json({ error: "Not found." }, 404); if (req.headers.get("upgrade") && req.headers.get("origin") !== u.origin) return json({ error: "Wrong site." }, 403); return env.CHAIN.get(env.CHAIN.idFromName(c[1])).fetch(req); }
-    return env.HUB.get(env.HUB.idFromName("main")).fetch(req);
+    if (c) { if (c[1] !== "lucid" && !isKey(c[1])) return json({ error: "Not found." }, 404); if (req.headers.get("upgrade") && req.headers.get("origin") !== u.origin) return json({ error: "Wrong site." }, 403); const ask = () => env.CHAIN.get(env.CHAIN.idFromName(c[1])).fetch(req); return req.method === "GET" && u.search === "?list" ? shared(u, ctx, 30, ask) : ask(); }
+    const ask = () => env.HUB.get(env.HUB.idFromName("main")).fetch(req), secs = { "/api/coins": 5, "/api/live": 20 }[u.pathname];
+    return req.method === "GET" && (secs || !u.pathname.startsWith("/api/")) ? shared(u, ctx, secs, ask) : ask();
   },
 };
 
 // One object keeps the list of coins and their pictures. Launches are signed in the visitor's own wallet.
 export class Hub extends DurableObject {
   constructor(ctx, env) {
-    super(ctx, env); this.sql = ctx.storage.sql; this.hits = new Map(); this.dex = { at: 0 };
+    super(ctx, env); this.sql = ctx.storage.sql; this.hits = new Map(); this.dex = { at: 0 }; this.last = new Map();
     this.sql.exec(`CREATE TABLE IF NOT EXISTS coins(mint TEXT PRIMARY KEY, at INTEGER, data TEXT);
       CREATE TABLE IF NOT EXISTS meta(id TEXT PRIMARY KEY, at INTEGER, data TEXT, type TEXT, img BLOB, used INTEGER DEFAULT 0);
       CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, at INTEGER, live INTEGER, data TEXT);`);
@@ -51,7 +64,7 @@ export class Hub extends DurableObject {
   get fee() { const v = Number(this.env.FEE_SOL); return isKey(this.env.FEE_WALLET) && v > 0 && v <= 0.5 ? { fee: v, feeTo: this.env.FEE_WALLET } : { fee: 0, feeTo: "" }; }
 
   async fetch(req) {
-    const u = new URL(req.url), p = u.pathname, ip = req.headers.get("cf-connecting-ip") || "local", q = u.searchParams;
+    const u = new URL(req.url), p = u.pathname, ip = ipOf(req), q = u.searchParams;
     try {
       if (p.startsWith("/m/") || p.startsWith("/i/")) return this.file(p, u);
       if (this.limit("a" + ip, 120)) return json({ error: "Too many requests. Wait a minute." }, 429);
@@ -64,7 +77,7 @@ export class Hub extends DurableObject {
       if (req.method !== "POST" || Number(req.headers.get("content-length") || 0) > 16e5) return json({ error: "That's too big." }, 413);
       const b = await req.json().catch(() => ({}));
       if (p === "/api/meta") return await this.meta(b, u, ip);
-      if (p === "/api/prep") return await this.prep(b);
+      if (p === "/api/prep") { if (this.limit("p" + ip, 20)) return json({ error: "Slow down a little." }, 429); return await this.prep(b); }
       if (p === "/api/send") return await this.send(b, ip);
       if (p === "/api/hide") { if (this.limit("h" + ip, 10)) return json({ error: "Slow down a little." }, 429); if (!(await same(req.headers.get("x-admin-key"), this.env.ADMIN_KEY))) return json({ error: "Wrong key." }, 401);
         const c = this.all("SELECT data FROM coins WHERE mint=?", String(b.mint))[0]; if (!c) return json({ error: "That coin isn't on the list." }, 404); const d = JSON.parse(c.data); d.hide = !d.hide; this.sql.exec("UPDATE coins SET data=? WHERE mint=?", JSON.stringify(d), b.mint); return json({ ok: 1, hidden: d.hide }); }
@@ -103,7 +116,7 @@ export class Hub extends DurableObject {
     if (t !== m[1]) return no("That file isn't really a picture.");
     let prog = ""; if (b.prog) try { compile(b.prog); prog = String(b.prog); } catch (e) { return no(e.message); }
     if (this.limit("m" + ip, 8, 60)) return json({ error: "You've made a lot of these. Try again in an hour." }, 429);
-    this.sql.exec("DELETE FROM meta WHERE used=0 AND at<?", Date.now() - 2 * 864e5);
+    this.sql.exec("DELETE FROM meta WHERE used=0 AND at<?", Date.now() - 3 * 36e5); // a launch is signed within minutes, so an unused picture can go after three hours
     if (this.all("SELECT COUNT(*) c FROM meta WHERE used=0")[0].c > 3000) return json({ error: "Too busy right now. Try again later." }, 503);
     const id = [...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, "0")).join("");
     this.sql.exec("INSERT INTO meta(id,at,data,type,img) VALUES(?,?,?,?,?)", id, Date.now(), JSON.stringify({ name, sym, desc: text(b.desc, 400), x: link(b.x), tg: link(b.tg), web: link(b.web), col: COLOURS.includes(b.col) ? b.col : "cobalt", ...(prog && { prog, ph: await sha(prog) }) }), "image/" + t, img.buffer);
@@ -135,7 +148,9 @@ export class Hub extends DurableObject {
     return json({ ok: 1 });
   }
   async alarm() {
-    for (const r of this.all("SELECT id, data FROM jobs WHERE live=1 LIMIT 12")) { const j = JSON.parse(r.data); try { await this.step(r.id, j); } catch (e) { console.error("job", r.id, e.message); } }
+    // Up to ten launches at the same time, the ones that waited longest first. Cloudflare allows 50 outside calls in one go, and a launch needs four at most.
+    const r = this.all("SELECT id, data FROM jobs WHERE live=1").sort((a, b) => (this.last.get(a.id) || 0) - (this.last.get(b.id) || 0)).slice(0, 10), now = Date.now(); if (this.last.size > 500) this.last.clear();
+    await Promise.all(r.map(async (r) => { this.last.set(r.id, now); try { await this.step(r.id, JSON.parse(r.data)); } catch (e) { console.error("job", r.id, e.message); } }));
     if (this.all("SELECT 1 FROM jobs WHERE live=1 LIMIT 1").length) await this.ctx.storage.setAlarm(Date.now() + 2000);
   }
   async step(id, j) {

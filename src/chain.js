@@ -77,7 +77,7 @@ export class Chain extends DurableObject {
     if (f.now !== price || f.have !== have || !!f.grad !== cv.done) { if (f.now !== price) f.moved = now; f.now = price; f.have = have; f.grad = cv.done; this.put(); this.tell({ fees: this.fees() }); }
     if (v[0] > 1.2e6) { const h = this.h; if (h > (f.lockAt || 0) && now - (f.lockT || 0) > this.ms(HOUR)) { f.lockT = now; this.put(); return this.out({ lock: h, hash: JSON.parse(this.all("SELECT data FROM blocks WHERE h=?", h)[0].data).hash }); } }
     // collecting fees and running the program take turns, so a busy coin that always has new fees still gets to its rules
-    if (!cv.done && wait >= LEAST && v[0] > 1e6 && !f.got && now > (f.pause || 0)) { f.got = 1; this.put(); return this.out({ collect: 1 }); } f.got = 0; this.put();
+    if (!cv.done && wait >= LEAST && v[0] > 1e6 && !f.got && now > (f.pause || 0)) { f.got = 1; this.put(); return this.out({ collect: 1 }); } if (f.got) { f.got = 0; this.put(); } // only saved when it changed: Cloudflare counts every write
     if (!price) return; const r = { at: now, price, sol: cv.done ? 0 : have }, ran = run(structuredClone(S), r); // off pump.fun's first curve we can't buy, but rules can still use the coins that are saved
     if (ran.length || !last || (now - last[0] > this.ms(3e5) && (price > S.high * 1.02 || Math.abs(price / last[1] - 1) >= 0.05))) await this.record({ t: "read", ...r, ran });
   }
@@ -91,7 +91,7 @@ export class Chain extends DurableObject {
   async crowd() {
     const f = this.f, list = await holders(this.env, this.c.key), known = new Map(this.all("SELECT * FROM folk").map((r) => [r.w, r])), out = [];
     for (const x of list) { if (out.length >= CROWD * 1.5) break; if (x.w === f.fund || x.n < COIN) continue; const k = known.get(x.w); if (!(k?.person ?? onCurve(b58d(x.w)))) { if (!k) this.sql.exec("INSERT INTO folk(w,person) VALUES(?,0)", x.w); continue; } out.push({ ...x, low: Math.min(k?.low || 0, x.n), skip: k?.skip || 0 }); } // pump.fun's own account isn't a person
-    this.ctx.storage.transactionSync(() => { this.sql.exec("UPDATE folk SET low=0 WHERE low>0"); for (const x of out) this.sql.exec("INSERT INTO folk(w,low,person) VALUES(?,?,1) ON CONFLICT(w) DO UPDATE SET low=excluded.low", x.w, x.n); f.snap = Date.now(); f.people = out.length; this.put(); }); return out;
+    this.ctx.storage.transactionSync(() => { const here = new Set(out.map((x) => x.w)); for (const [w, k] of known) if (k.low > 0 && !here.has(w)) this.sql.exec("UPDATE folk SET low=0 WHERE w=?", w); for (const x of out) if (known.get(x.w)?.low !== x.n || !known.get(x.w).person) this.sql.exec("INSERT INTO folk(w,low,person) VALUES(?,?,1) ON CONFLICT(w) DO UPDATE SET low=excluded.low", x.w, x.n); f.snap = Date.now(); f.people = out.length; this.put(); }); return out;
   }
   async payout(j) {
     const f = this.f, now = Date.now(), u = f.pay;
