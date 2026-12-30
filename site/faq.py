@@ -7,5 +7,5 @@ Q=[("What is a rule?","An instruction your coin follows, like \u201cwhen the pri
 ("What does a launch cost?","About 0.02 SOL, plus your first buy."),
 ("Do I have to trust Lucid?","For some of it. The chains and their wallets run on Lucid's server, so you're trusting it to follow the rules. You can check every block yourself, and every buy, burn and payout has a receipt on Solana."),
 ("What happens when a coin graduates?","Its rules can't buy any more, and new fees can't be collected for now. Saved coins can still be burned or paid out.")]
-T=[("The rules",(0,3,8)),("Launching",(6,2,5)),("The money",(1,4,7))]
-html=''.join('<div><h3>'+t+'</h3><dl>'+''.join(f'<dt>{Q[i][0]}</dt><dd>{Q[i][1]}</dd>' for i in n)+'</dl></div>' for t,n in T)
+O=(0,1,2,3,4,6,5,8,7)
+html=''.join(f'<details name="faq"{" open" if k==0 else ""}><summary>{Q[i][0]}<i aria-hidden="true"></i></summary><p>{Q[i][1]}</p></details>' for k,i in enumerate(O))

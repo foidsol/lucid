@@ -5,7 +5,7 @@ let t0=0,SV={},turn=0,spin=0,held=null,was=0,last=null,kick=0,box=null,O=null,bl
 function seat(){const H=innerHeight,Y=scrollY,K=[];for(const e of document.querySelectorAll('[data-orb]')){const q=e.getBoundingClientRect();if(!q.width)continue;const st=e.closest('#steps'),c=q.top+q.height/2;let a,b,y;if(st){const z=st.getBoundingClientRect();a=z.top+Y;b=z.bottom+Y-H;y=q.top-$('sk').getBoundingClientRect().top+q.height/2}else{a=b=clamp(c+Y-H/2,0,Math.max(0,document.documentElement.scrollHeight-H));y=c+Y-a}K.push({e,a,b,p:[q.left+q.width/2,y,q.width/2,1]})
   if(e.id=='g3')K.push({e,a:a-H*.62,b:a-H*.62,p:[q.left+q.width/2,H*1.02,q.width*.42,0]});
   if(st)K.push({e,a:b+H*.95,b:b+H*.95,p:[-q.width*.30,H*.30,q.width*.36,0]})}
- if(!K.length){O=null;box=null;return}K.sort((x,y)=>x.a-y.a);if(view=='home'&&K.length>3&&Y>K[2].a&&Y<K[3].a){O=[...K[2].p];box=K[2].e;return}let i=K.findIndex(k=>Y<k.a);let p;if(i==0){p=K[0].p;box=K[0].e}else if(i<0){p=K.at(-1).p;box=K.at(-1).e}else{const u=K[i-1],v=K[i],t=sm(clamp((Y-u.b)/Math.max(1,v.a-u.b),0,1));p=u.p.map((x,k)=>lerp(x,v.p[k],t));box=t<.5?u.e:v.e}
+ if(!K.length){O=null;box=null;return}K.sort((x,y)=>x.a-y.a);if(view=='home'&&K.length>3&&Y>K[2].a&&Y<K[3].a){O=[...K[2].p];box=K[2].e;return}let i=K.findIndex(k=>Y<k.a);let p;if(i==0){p=K[0].p;box=K[0].e}else if(i<0){p=[...K.at(-1).p];if(view=='home')p[1]-=Y-K.at(-1).b;box=K.at(-1).e}else{const u=K[i-1],v=K[i],t=sm(clamp((Y-u.b)/Math.max(1,v.a-u.b),0,1));p=u.p.map((x,k)=>lerp(x,v.p[k],t));box=t<.5?u.e:v.e}
  if(view!='home'){p=[K[0].p[0],K[0].p[1]+K[0].a-Y,K[0].p[2],1]}O=p}
 function step(dt){const H=innerHeight,on=calm?1:sm(clamp(t0/2.6,0,1)),q=box?.id;
  /* the mouse and the scroll both push it round, and it glides to a stop */
